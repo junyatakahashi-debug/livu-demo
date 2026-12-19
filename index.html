@@ -32,6 +32,7 @@
       display: flex;
       flex-direction: column;
       overflow: hidden;
+      position: relative;
     }
     .top { display: flex; justify-content: space-between; padding: 8px 12px; background: #091b2e; font-size: 13px; }
     .tabs { display: grid; grid-template-columns: 1fr 1fr; background: #163a5c; }
@@ -47,7 +48,7 @@
     .tile.red { background: #dc2626; font-size: 17px; }
     .tile.empty { background: #0c2033; border-color: #1c3a57; cursor: default; }
     .form { flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-    .f-row { display: grid; grid-template-columns: 92px 1fr 32px; gap: 6px; align-items: center; font-size: 14px; }
+    .f-row { display: grid; grid-template-columns: 96px 1fr 32px; gap: 6px; align-items: center; font-size: 14px; }
     .f-row input { width: 100%; padding: 8px; background: #091826; color: #fff; border: 1px solid #60a5fa; border-radius: 5px; font-size: 16px; font-weight: bold; text-align: right; }
     .f-row input.left { text-align: left; }
     .f-row input.active-field { outline: 2px solid #93c5fd; background: #0d2740; }
@@ -63,6 +64,47 @@
     .roma-pad button.done { grid-column: span 3; background: #2563eb; border-color: #93c5fd; }
     .hint { font-size: 11px; color: #93c5fd; }
     .toast { text-align: center; font-size: 12px; padding: 6px; background: #091826; color: #93c5fd; }
+
+    /* ポップアップ（再タップで閉じる） */
+    .popup-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 18px;
+      z-index: 20;
+      cursor: pointer;
+    }
+    .popup-card {
+      width: 100%;
+      background: #102a45;
+      border: 2px solid #60a5fa;
+      border-radius: 12px;
+      padding: 22px 16px;
+      text-align: center;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+    }
+    .popup-title { font-size: 18px; font-weight: bold; color: #ffffff; margin-bottom: 8px; }
+    .popup-sub { font-size: 12px; color: #bae6fd; }
+
+    /* 安全運転メッセージ画面（再タップで運行中へ） */
+    .safe-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      gap: 12px;
+      cursor: pointer;
+      background: #0d243b;
+    }
+    .safe-main { font-size: 24px; font-weight: bold; color: #ffffff; }
+    .safe-code { font-size: 14px; color: #93c5fd; }
+    .safe-hint { font-size: 12px; color: #cbd5e1; margin-top: 8px; }
   </style>
 </head>
 <body>
@@ -74,6 +116,7 @@
       s: "run",
       emp: "20485",
       duty: "",
+      routeCode: "",
       startKm: "",
       endKm: "",
       adblueL: "",
@@ -81,7 +124,8 @@
       field: "startKm",
       romaOpen: false,
       done: {},
-      lastMsg: "タップして操作できます"
+      lastMsg: "タップして操作できます",
+      popup: null // { text, nextScreen }
     };
     const fmt = (v) => {
       if (v === "" || v === "-") return v;
@@ -93,39 +137,53 @@
       return d === "" ? "" : String(Math.min(99, Math.max(0, Number(d))));
     };
 
+    function popupHtml() {
+      if (!st.popup) return "";
+      return (
+        '<div class="popup-backdrop" data-close-popup="1">' +
+          '<div class="popup-card">' +
+            `<div class="popup-title">${st.popup.text}</div>` +
+            '<div class="popup-sub">再タップで閉じます</div>' +
+          '</div>' +
+        '</div>'
+      );
+    }
+
     function render() {
       const lcd = document.getElementById("lcd");
+      let body = "";
+
       if (st.s === "run") {
         const rows = [["0621","14:15"],["0622","14:45"],["0623","15:30"],["0624","16:00"],["0625","16:45"],["0626","17:15"]];
-        lcd.innerHTML =
+        body =
           '<div class="top"><span>22.07/16 (土)</span><strong>14:10</strong></div>' +
           '<div class="tabs"><button data-go="menu">メニュー</button><button class="active">運行案内</button></div>' +
-          '<div class="sub">ダイヤ：土曜 0002 | 系統：</div>' +
+          '<div class="sub">ダイヤ：土曜 0002 | 系統：' + (st.routeCode || "") + '</div>' +
           '<div class="tabs" style="background:#3b6998;border-bottom:2px solid #eab308;"><button>リストから</button><button>番号入力</button></div>' +
           '<div class="list">' + rows.map(([c,t]) => `<div class="row ${st.done[c]?"done":""}" data-stop="${c}"><span>${st.done[c]?"[済] ":""}${c}</span><span>${t}</span></div>`).join("") + '</div>' +
           `<div class="toast">${st.lastMsg}</div>`;
       } else if (st.s === "menu") {
         const items = [["ダイヤ設定","a"],["系統予約","a"],["個別系統設定","a"],["日報モード","mode"],["","e"],["オプション","a"],["整理券発行器","a"],["メンテナンス","a"]];
-        lcd.innerHTML =
+        body =
           '<div class="top"><span>22.07/16 (土)</span><strong>09:00:15</strong></div>' +
           '<div class="tabs"><button class="active">メニュー</button><button data-go="run">運行案内</button></div>' +
           '<div class="grid2">' + items.map(([l,k]) => k==="e" ? '<div class="tile empty"></div>' : k==="mode" ? `<button class="tile" data-go="mode">${l}</button>` : `<button class="tile" data-act="${l}">${l}</button>`).join("") + '</div>' +
           '<div class="sub" style="text-align:center;">今日も1日安全運転でがんばりましょう</div>';
       } else if (st.s === "mode") {
-        lcd.innerHTML =
+        body =
           '<div class="top"><span>22.07/16 (土)</span><strong>09:02:10</strong></div>' +
           '<div class="tabs"><button class="active">日報モード</button><button data-go="adblue">事由登録</button></div>' +
           '<div class="sub">仕業: ' + (st.duty || "未入力") + ' | 車番: 1042 | 社員: ' + st.emp + '</div>' +
           '<div class="grid2">' +
-          '<button class="tile green" data-go="start">開始設定</button><button class="tile" data-act="休憩">休憩</button>' +
-          '<button class="tile" data-act="仮眠">仮眠</button><button class="tile" data-act="交替">交替</button>' +
-          '<button class="tile" data-act="臨時・代車">臨時・代車</button><button class="tile" data-go="adblue">AdBlue補充</button>' +
-          '<button class="tile" data-act="ヒヤリハット">ヒヤリハット</button><button class="tile" data-act="遺失物">遺失物</button>' +
-          '<button class="tile" data-act="苦情・トラブル">苦情・トラブル</button><button class="tile" data-act="事故・遅延">事故・遅延</button>' +
+          '<button class="tile green" data-go="start">開始設定</button><button class="tile" data-reg="休憩">休憩</button>' +
+          '<button class="tile" data-reg="仮眠">仮眠</button><button class="tile" data-change="1">交替</button>' +
+          '<button class="tile" data-go="route">臨時・交代</button><button class="tile" data-go="adblue">AdBlue補充</button>' +
+          '<button class="tile" data-reg="ヒヤリハット">ヒヤリハット</button><button class="tile" data-reg="遺失物">遺失物</button>' +
+          '<button class="tile" data-reg="苦情・トラブル">苦情・トラブル</button><button class="tile" data-reg="遅延">遅延</button>' +
           '<button class="tile" data-go="menu">メニューに戻る</button><button class="tile red" data-go="end">終了</button>' +
           '</div>';
       } else if (st.s === "start") {
-        lcd.innerHTML =
+        body =
           '<div class="top"><span>22.07/16 (土)</span><strong>09:02:30</strong></div>' +
           '<div class="tabs"><button data-go="mode">日報開始</button><button class="active">入力</button></div>' +
           '<div class="form"><div style="text-align:center;font-weight:bold;">運行開始 入力</div>' +
@@ -134,8 +192,24 @@
           `<div class="f-row"><span>開始キロ</span><input class="${st.field==="startKm"?"active-field":""}" data-f="startKm" placeholder="未入力" value="${fmt(st.startKm)}"><span>km</span></div>` +
           '<button class="act blue" data-ok="start">開始</button>' +
           (st.romaOpen ? romaPad() : keypad("start")) + '</div>';
+      } else if (st.s === "route") {
+        body =
+          '<div class="top"><span>22.07/16 (土)</span><strong>09:05:00</strong></div>' +
+          '<div class="tabs"><button data-go="mode">日報モード</button><button class="active">系統コード</button></div>' +
+          '<div class="form"><div style="text-align:center;font-weight:bold;">臨時・交代 系統コード入力</div>' +
+          `<div class="f-row"><span>系統コード</span><input class="left active-field" data-f="routeCode" maxlength="10" placeholder="10桁英数" value="${st.routeCode}"><span></span></div>` +
+          '<div class="hint">※ 半角英数字（最大10桁）を入力して確定</div>' +
+          '<button class="act blue" data-ok="route">確定</button>' +
+          romaPad("route") + '</div>';
+      } else if (st.s === "safe") {
+        body =
+          '<div class="safe-screen" data-safe-next="1">' +
+            '<div class="safe-main">安全運転でお願いします</div>' +
+            `<div class="safe-code">系統コード: ${st.routeCode || "未入力"}</div>` +
+            '<div class="safe-hint">再タップで運行中画面へ戻ります</div>' +
+          '</div>';
       } else if (st.s === "adblue") {
-        lcd.innerHTML =
+        body =
           '<div class="top"><span>22.07/16 (土)</span><strong>14:35:10</strong></div>' +
           '<div class="tabs"><button data-go="mode">日報補足</button><button class="active">AdBlue入力</button></div>' +
           '<div class="form"><div style="text-align:center;font-weight:bold;">AdBlue補充 入力</div>' +
@@ -146,7 +220,7 @@
       } else {
         const hasEnd = st.endKm !== "";
         const dist = (st.startKm !== "" && hasEnd) ? Math.max(0, Number(st.endKm) - Number(st.startKm)) : "";
-        lcd.innerHTML =
+        body =
           '<div class="top"><span>22.07/16 (土)</span><strong>17:45:20</strong></div>' +
           '<div class="tabs"><button data-go="mode">日報終了</button><button class="active">終了キロ入力</button></div>' +
           '<div class="form"><div style="text-align:center;font-weight:bold;">運行終了 入力</div>' +
@@ -155,6 +229,8 @@
           `<div class="f-row"><span>本日走行</span><input readonly placeholder="-" value="${dist === "" ? "" : dist.toLocaleString()}"><span>km</span></div>` +
           '<button class="act orange" data-ok="end">終了確定（運行終了処理）</button>' + keypad("end") + '</div>';
       }
+
+      lcd.innerHTML = body + popupHtml();
     }
 
     function keypad(mode) {
@@ -166,67 +242,36 @@
       }).join("") + '</div>';
     }
 
-    function romaPad() {
-      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-".split("");
+    function romaPad(mode = "duty") {
+      const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".split("");
+      const doneBtn = mode === "route"
+        ? '<button class="done" data-ok="route">確定</button>'
+        : '<button class="done" data-roma="DONE">ローマ字確定</button>';
       return '<div class="roma-pad">' +
-        letters.map(ch => `<button data-roma="${ch}">${ch}</button>`).join("") +
-        '<button class="wide" data-roma="DEL">DEL</button>' +
-        '<button class="wide" data-roma="CLR">CLR</button>' +
-        '<button class="done" data-roma="DONE">ローマ字確定</button>' +
+        letters.map(ch => `<button data-roma="${ch}" data-roma-mode="${mode}">${ch}</button>`).join("") +
+        `<button class="wide" data-roma="DEL" data-roma-mode="${mode}">DEL</button>` +
+        `<button class="wide" data-roma="CLR" data-roma-mode="${mode}">CLR</button>` +
+        doneBtn +
         '</div>';
     }
 
     document.addEventListener("click", e => {
-      const t = e.target.closest("button, .row, input[data-f]");
-      if (!t) return;
-      if (t.matches("input[data-f]")) { st.field = t.dataset.f; st.romaOpen = (st.field === "duty"); return render(); }
-      if (t.dataset.go) { st.s = t.dataset.go; st.romaOpen = false; if (st.s==="start") st.field="startKm"; if (st.s==="adblue") st.field="adblueL"; if (st.s==="end") st.field="endKm"; return render(); }
-      if (t.dataset.stop) { st.done[t.dataset.stop] = !st.done[t.dataset.stop]; st.lastMsg = "停留所 " + t.dataset.stop + " を切替"; return render(); }
-      if (t.dataset.act) { st.lastMsg = t.dataset.act + " を記録"; return render(); }
-      if (t.dataset.roma) {
-        const r = t.dataset.roma;
-        if (r === "DONE") { st.romaOpen = false; return render(); }
-        if (r === "CLR") st.duty = "";
-        else if (r === "DEL") st.duty = st.duty.slice(0, -1);
-        else st.duty = (st.duty + r).slice(0, 12);
+      const popupClose = e.target.closest("[data-close-popup]");
+      if (popupClose) {
+        const next = st.popup && st.popup.nextScreen;
+        st.popup = null;
+        if (next) {
+          st.s = next;
+          if (next === "start") st.field = "startKm";
+        }
         return render();
       }
-      if (t.dataset.k) {
-        const k = t.dataset.k, f = st.field;
-        if (f === "duty") {
-          if (k === "CLR") st.duty = "";
-          else if (k === "DEL") st.duty = st.duty.slice(0, -1);
-          else if (k !== "+/-" && k !== ".") st.duty = (st.duty + k).slice(0, 12);
-          return render();
-        }
-        let v = String(st[f]||"").replace(/,/g,"");
-        if (f === "adblueMin") {
-          if (k === "CLR") v = "";
-          else if (k === "DEL") v = v.slice(0,-1);
-          else if (k === "+/-" || k === ".") return;
-          else v = clampMin(v + k);
-          st.adblueMin = v;
-          return render();
-        }
-        if (k === "CLR") v = "";
-        else if (k === "DEL") v = v.slice(0,-1);
-        else if (k === "+/-") v = v.startsWith("-") ? v.slice(1) : "-" + v;
-        else v = (v + k).slice(0,10);
-        st[f] = v;
+
+      const safeNext = e.target.closest("[data-safe-next]");
+      if (safeNext) {
+        st.s = "run";
+        st.lastMsg = "系統コード " + (st.routeCode || "未入力") + " で運行中";
         return render();
       }
-      if (t.dataset.ok === "start") { st.lastMsg = "開始確定 (" + (st.startKm || "未入力") + " km)"; st.romaOpen = false; st.s = "run"; return render(); }
-      if (t.dataset.ok === "adblue") { st.adblueMin = clampMin(st.adblueMin || "3") || "3"; st.lastMsg = "AdBlue登録 (" + (st.adblueL || "未入力") + "L / " + st.adblueMin + "分)"; st.s = "mode"; return render(); }
-      if (t.dataset.ok === "end") { st.lastMsg = "終了確定 (" + (st.endKm || "未入力") + " km)"; st.s = "mode"; return render(); }
-    });
-    document.addEventListener("input", e => {
-      if (!e.target.dataset || !e.target.dataset.f) return;
-      const f = e.target.dataset.f;
-      if (f === "adblueMin") { st.adblueMin = clampMin(e.target.value); e.target.value = st.adblueMin; }
-      else if (f === "duty") { st.duty = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 12); e.target.value = st.duty; }
-      else st[f] = e.target.value.replace(/,/g,"");
-    });
-    render();
-  </script>
-</body>
-</html>
+
+      const t = e.target.closest("button,
