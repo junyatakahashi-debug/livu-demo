@@ -40,10 +40,15 @@
     .ime-row.r-zx { grid-template-columns: 1.4fr repeat(7, 1fr) 1.4fr; }
     .ime-row.r-fn { grid-template-columns: 1.2fr 1.2fr 2.6fr 1.2fr 1.8fr; }
     .ime button { padding: 9px 0; background: #334155; color: #f8fafc; border: 1px solid #64748b; border-radius: 5px; font-size: 13px; font-weight: bold; cursor: pointer; }
+    .ime button:active { background: #475569; }
     .ime button.fn { background: #1e293b; color: #cbd5e1; font-size: 12px; }
     .ime button.ok { background: #2563eb; border-color: #93c5fd; color: #fff; }
-    .popup { position: absolute; inset: 0; background: rgba(2,6,23,0.84); display: flex; justify-content: center; align-items: center; padding: 18px; cursor: pointer; z-index: 20; }
-    .popup-box { width: 100%; background: #102a45; border: 2px solid #60a5fa; border-radius: 12px; padding: 24px 16px; text-align: center; font-size: 17px; font-weight: bold; line-height: 1.6; }
+    .popup { position: absolute; inset: 0; background: rgba(2,6,23,0.84); display: flex; justify-content: center; align-items: center; padding: 18px; z-index: 20; }
+    .popup-box { width: 100%; background: #102a45; border: 2px solid #60a5fa; border-radius: 12px; padding: 22px 16px; text-align: center; font-size: 17px; font-weight: bold; line-height: 1.6; }
+    .confirm-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .confirm-btns button { padding: 11px 0; border: none; border-radius: 6px; font-size: 15px; font-weight: bold; color: #fff; cursor: pointer; }
+    .btn-yes { background: #2563eb; }
+    .btn-no { background: #475569; }
     .safe { flex: 1; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 24px; text-align: center; gap: 10px; cursor: pointer; }
     .hint { font-size: 11px; color: #93c5fd; }
   </style>
@@ -79,6 +84,11 @@
         var d = String(v || "").replace(/[^0-9]/g, "").slice(0, 2);
         return d === "" ? "" : String(Math.min(99, Math.max(0, Number(d))));
       }
+      function esc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+          return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+        });
+      }
       function keys(mode) {
         var arr = ["1","2","3","DEL","4","5","6","CLR","7","8","9","戻る","0",".","+/-","OK"];
         return '<div class="keys">' + arr.map(function (k) {
@@ -111,70 +121,95 @@
       }
       function render() {
         var lcd = document.getElementById("lcd");
-        var drv = curDriver();
-        var h = "";
-        if (st.s === "run") {
-          var rows = [["0621","14:15"],["0622","14:45"],["0623","15:30"],["0624","16:00"],["0625","16:45"],["0626","17:15"]];
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>14:10</strong></div>' +
-              '<div class="tabs"><button type="button" data-go="menu">メニュー</button><button type="button" class="active">運行案内</button></div>' +
-              '<div class="sub">ダイヤ：土曜 0002 | 系統：' + st.routeCode + '</div>' +
-              '<div class="tabs" style="background:#3b6998;border-bottom:2px solid #eab308;"><button type="button">リストから</button><button type="button">番号入力</button></div>' +
-              '<div class="list">' + rows.map(function (r) { return '<div class="row ' + (st.done[r[0]] ? "done" : "") + '" data-stop="' + r[0] + '"><span>' + (st.done[r[0]] ? "[済] " : "") + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join("") + '</div>';
-        } else if (st.s === "menu") {
-          var items = [["ダイヤ設定","a"],["系統予約","a"],["個別系統設定","a"],["日報モード","mode"],["","e"],["オプション","a"],["整理券発行器","a"],["メンテナンス","a"]];
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>09:00:15</strong></div>' +
-              '<div class="tabs"><button type="button" class="active">メニュー</button><button type="button" data-go="run">運行案内</button></div>' +
-              '<div class="grid2">' + items.map(function (it) { return it[1]==="e" ? '<div class="tile empty"></div>' : it[1]==="mode" ? '<button type="button" class="tile" data-go="mode">' + it[0] + '</button>' : '<button type="button" class="tile">' + it[0] + '</button>'; }).join("") + '</div>' +
-              '<div class="sub" style="text-align:center;">今日も1日安全運転でがんばりましょう</div>';
-        } else if (st.s === "mode") {
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:10</strong></div>' +
-              '<div class="tabs"><button type="button" class="active">日報モード</button><button type="button" data-go="adblue">事由登録</button></div>' +
-              '<div class="sub">運転士' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + ' | 仕業: ' + (drv.duty || "未入力") + ' | 社員: ' + (drv.emp || "未入力") + '</div>' +
-              '<div class="grid2">' +
-              '<button type="button" class="tile green" data-go="start">開始設定</button><button type="button" class="tile" data-reg="1">休憩</button>' +
-              '<button type="button" class="tile" data-change="1">交替</button><button type="button" class="tile" data-go="route">臨時・代車</button>' +
-              '<button type="button" class="tile" data-reg="1">遅延</button><button type="button" class="tile" data-reg="1">ヒヤリハット</button>' +
-              '<button type="button" class="tile" data-reg="1">遺失物</button><button type="button" class="tile" data-reg="1">苦情・トラブル</button>' +
-              '<button type="button" class="tile" data-go="adblue">AdBlue補充</button><button type="button" class="tile" data-reg="1">仮眠</button>' +
-              '<button type="button" class="tile" data-go="menu">メニューに戻る</button><button type="button" class="tile red" data-go="end">終了</button></div>';
-        } else if (st.s === "start") {
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:30</strong></div>' +
-              '<div class="tabs"><button type="button" data-go="mode">日報開始</button><button type="button" class="active">入力</button></div>' +
-              '<div class="form"><div style="text-align:center;font-weight:bold;">運行開始 入力（運転士 ' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + '）</div>' +
-              '<div class="f-row"><span>社員番号</span><input class="left ' + (st.field==="emp"?"active-field":"") + '" data-f="emp" placeholder="未入力" value="' + drv.emp + '"><span></span></div>' +
-              '<div class="f-row"><span>仕業番号</span><input class="left ' + (st.field==="duty"?"active-field":"") + '" data-f="duty" placeholder="タップで英数入力" value="' + drv.duty + '"><span></span></div>' +
-              '<div class="f-row"><span>開始キロ</span><input class="' + (st.field==="startKm"?"active-field":"") + '" data-f="startKm" placeholder="未入力" value="' + fmt(drv.startKm) + '"><span>km</span></div>' +
-              '<button type="button" class="act blue" data-ok="start">開始</button>' + (st.romaOpen ? roma("duty") : keys("start")) + '</div>';
-        } else if (st.s === "route") {
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>09:05:00</strong></div>' +
-              '<div class="tabs"><button type="button" data-go="mode">日報モード</button><button type="button" class="active">系統コード</button></div>' +
-              '<div class="form"><div style="text-align:center;font-weight:bold;">臨時・代車 系統コード入力</div>' +
-              '<div class="f-row"><span>系統コード</span><input class="left active-field" data-f="routeCode" maxlength="10" placeholder="10桁英数" value="' + st.routeCode + '"><span></span></div>' +
-              '<div class="hint">※ 10桁英数を入力して確定</div>' +
-              '<button type="button" class="act blue" data-ok="route">確定</button>' + roma("route") + '</div>';
-        } else if (st.s === "safe") {
-          h = '<div class="safe" data-safe="1"><div style="font-size:24px;font-weight:bold;">安全運転でお願いします</div><div class="hint">再タップで運行中画面へ</div></div>';
-        } else if (st.s === "adblue") {
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>14:35:10</strong></div>' +
-              '<div class="tabs"><button type="button" data-go="mode">日報補足</button><button type="button" class="active">AdBlue入力</button></div>' +
-              '<div class="form"><div style="text-align:center;font-weight:bold;">AdBlue補充 入力</div>' +
-              '<div class="f-row"><span>補充量</span><input data-f="adblueL" placeholder="未入力" value="' + st.adblueL + '"><span>L</span></div>' +
-              '<div class="f-row"><span>所要時間</span><input data-f="adblueMin" maxlength="2" value="' + st.adblueMin + '"><span>分</span></div>' +
-              '<button type="button" class="act blue" data-ok="adblue">登録（日報モードへ戻る）</button>' + keys("adblue") + '</div>';
-        } else {
-          var dist = (drv.startKm !== "" && drv.endKm !== "") ? Math.max(0, Number(drv.endKm) - Number(drv.startKm)) : "";
-          h = '<div class="top"><span>22.07/16 (土)</span><strong>17:45:20</strong></div>' +
-              '<div class="tabs"><button type="button" data-go="mode">日報終了</button><button type="button" class="active">終了キロ入力</button></div>' +
-              '<div class="form"><div style="text-align:center;font-weight:bold;">終了キロ登録（運転士 ' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + '）</div>' +
-              '<div class="f-row"><span>開始キロ</span><input readonly value="' + fmt(drv.startKm) + '"><span>km</span></div>' +
-              '<div class="f-row"><span>終了キロ</span><input class="' + (st.field==="endKm"?"active-field":"") + '" data-f="endKm" placeholder="未入力" value="' + fmt(drv.endKm) + '"><span>km</span></div>' +
-              '<div class="f-row"><span>本日走行</span><input readonly value="' + (dist === "" ? "" : dist.toLocaleString()) + '"><span>km</span></div>' +
-              '<button type="button" class="act orange" data-ok="end">終了確定（運行終了処理）</button>' + keys("end") + '</div>';
+        try {
+          var drv = curDriver();
+          var h = "";
+          if (st.s === "run") {
+            var rows = [["0621","14:15"],["0622","14:45"],["0623","15:30"],["0624","16:00"],["0625","16:45"],["0626","17:15"]];
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>14:10</strong></div>' +
+                '<div class="tabs"><button type="button" data-go="menu">メニュー</button><button type="button" class="active">運行案内</button></div>' +
+                '<div class="sub">ダイヤ：土曜 0002 | 系統：' + esc(st.routeCode) + '</div>' +
+                '<div class="tabs" style="background:#3b6998;border-bottom:2px solid #eab308;"><button type="button">リストから</button><button type="button">番号入力</button></div>' +
+                '<div class="list">' + rows.map(function (r) { return '<div class="row ' + (st.done[r[0]] ? "done" : "") + '" data-stop="' + r[0] + '"><span>' + (st.done[r[0]] ? "[済] " : "") + r[0] + '</span><span>' + r[1] + '</span></div>'; }).join("") + '</div>';
+          } else if (st.s === "menu") {
+            var items = [["ダイヤ設定","a"],["系統予約","a"],["個別系統設定","a"],["日報モード","mode"],["","e"],["オプション","a"],["整理券発行器","a"],["メンテナンス","a"]];
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>09:00:15</strong></div>' +
+                '<div class="tabs"><button type="button" class="active">メニュー</button><button type="button" data-go="run">運行案内</button></div>' +
+                '<div class="grid2">' + items.map(function (it) { return it[1]==="e" ? '<div class="tile empty"></div>' : it[1]==="mode" ? '<button type="button" class="tile" data-go="mode">' + it[0] + '</button>' : '<button type="button" class="tile">' + it[0] + '</button>'; }).join("") + '</div>' +
+                '<div class="sub" style="text-align:center;">今日も1日安全運転でがんばりましょう</div>';
+          } else if (st.s === "mode") {
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:10</strong></div>' +
+                '<div class="tabs"><button type="button" class="active">日報モード</button><button type="button" data-go="adblue">事由登録</button></div>' +
+                '<div class="sub">運転士' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + ' | 仕業: ' + esc(drv.duty || "未入力") + ' | 社員: ' + esc(drv.emp || "未入力") + '</div>' +
+                '<div class="grid2">' +
+                '<button type="button" class="tile green" data-go="start">開始設定</button><button type="button" class="tile" data-reg="1">休憩</button>' +
+                '<button type="button" class="tile" data-change="1">交替</button><button type="button" class="tile" data-go="route">臨時・代車</button>' +
+                '<button type="button" class="tile" data-reg="1">遅延</button><button type="button" class="tile" data-reg="1">ヒヤリハット</button>' +
+                '<button type="button" class="tile" data-reg="1">遺失物</button><button type="button" class="tile" data-reg="1">苦情・トラブル</button>' +
+                '<button type="button" class="tile" data-go="adblue">AdBlue補充</button><button type="button" class="tile" data-reg="1">仮眠</button>' +
+                '<button type="button" class="tile" data-go="menu">メニューに戻る</button><button type="button" class="tile red" data-go-end="1">終了</button></div>';
+          } else if (st.s === "start") {
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:30</strong></div>' +
+                '<div class="tabs"><button type="button" data-go="mode">日報開始</button><button type="button" class="active">入力</button></div>' +
+                '<div class="form"><div style="text-align:center;font-weight:bold;">運行開始 入力（運転士 ' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + '）</div>' +
+                '<div class="f-row"><span>社員番号</span><input class="left ' + (st.field==="emp"?"active-field":"") + '" data-f="emp" placeholder="未入力" value="' + esc(drv.emp) + '"><span></span></div>' +
+                '<div class="f-row"><span>仕業番号</span><input class="left ' + (st.field==="duty"?"active-field":"") + '" data-f="duty" placeholder="タップで英数入力" value="' + esc(drv.duty) + '"><span></span></div>' +
+                '<div class="f-row"><span>開始キロ</span><input class="' + (st.field==="startKm"?"active-field":"") + '" data-f="startKm" placeholder="未入力" value="' + esc(fmt(drv.startKm)) + '"><span>km</span></div>' +
+                '<button type="button" class="act blue" data-ok="start">開始</button>' + (st.romaOpen ? roma("duty") : keys("start")) + '</div>';
+          } else if (st.s === "route") {
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>09:05:00</strong></div>' +
+                '<div class="tabs"><button type="button" data-go="mode">日報モード</button><button type="button" class="active">系統コード</button></div>' +
+                '<div class="form"><div style="text-align:center;font-weight:bold;">臨時・代車 系統コード入力</div>' +
+                '<div class="f-row"><span>系統コード</span><input class="left active-field" data-f="routeCode" maxlength="10" placeholder="10桁英数" value="' + esc(st.routeCode) + '"><span></span></div>' +
+                '<div class="hint">※ 10桁英数を入力して確定</div>' +
+                '<button type="button" class="act blue" data-ok="route">確定</button>' + roma("route") + '</div>';
+          } else if (st.s === "safe") {
+            h = '<div class="safe" data-safe="1"><div style="font-size:24px;font-weight:bold;">安全運転でお願いします</div><div class="hint">再タップで運行中画面へ</div></div>';
+          } else if (st.s === "adblue") {
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>14:35:10</strong></div>' +
+                '<div class="tabs"><button type="button" data-go="mode">日報補足</button><button type="button" class="active">AdBlue入力</button></div>' +
+                '<div class="form"><div style="text-align:center;font-weight:bold;">AdBlue補充 入力</div>' +
+                '<div class="f-row"><span>補充量</span><input data-f="adblueL" placeholder="未入力" value="' + esc(st.adblueL) + '"><span>L</span></div>' +
+                '<div class="f-row"><span>所要時間</span><input data-f="adblueMin" maxlength="2" value="' + esc(st.adblueMin) + '"><span>分</span></div>' +
+                '<button type="button" class="act blue" data-ok="adblue">登録（日報モードへ戻る）</button>' + keys("adblue") + '</div>';
+          } else {
+            var dist = (drv.startKm !== "" && drv.endKm !== "") ? Math.max(0, Number(drv.endKm) - Number(drv.startKm)) : "";
+            h = '<div class="top"><span>22.07/16 (土)</span><strong>17:45:20</strong></div>' +
+                '<div class="tabs"><button type="button" data-go="mode">日報終了</button><button type="button" class="active">終了キロ入力</button></div>' +
+                '<div class="form"><div style="text-align:center;font-weight:bold;">終了キロ登録（運転士 ' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + '）</div>' +
+                '<div class="f-row"><span>開始キロ</span><input readonly value="' + esc(fmt(drv.startKm)) + '"><span>km</span></div>' +
+                '<div class="f-row"><span>終了キロ</span><input class="' + (st.field==="endKm"?"active-field":"") + '" data-f="endKm" placeholder="未入力" value="' + esc(fmt(drv.endKm)) + '"><span>km</span></div>' +
+                '<div class="f-row"><span>本日走行</span><input readonly value="' + (dist === "" ? "" : dist.toLocaleString()) + '"><span>km</span></div>' +
+                '<button type="button" class="act orange" data-ok="end">終了確定（運行終了処理）</button>' + keys("end") + '</div>';
+          }
+          if (st.popup) {
+            if (st.popup.confirmStartKm) {
+              h += '<div class="popup"><div class="popup-box">' + st.popup.text +
+                   '<div class="confirm-btns">' +
+                   '<button type="button" class="btn-yes" data-confirm-start="yes">はい</button>' +
+                   '<button type="button" class="btn-no" data-confirm-start="no">いいえ</button>' +
+                   '</div></div></div>';
+            } else {
+              h += '<div class="popup" data-close="1"><div class="popup-box">' + st.popup.text + '<div class="hint" style="margin-top:10px;">再タップで閉じます</div></div></div>';
+            }
+          }
+          lcd.innerHTML = h;
+        } catch (err) {
+          lcd.innerHTML = '<div style="padding:16px;color:#fca5a5;font-size:13px;">描画エラー: ' + esc(err && err.message ? err.message : String(err)) + '</div>';
         }
-        if (st.popup) h += '<div class="popup" data-close="1"><div class="popup-box">' + st.popup.text + '<div class="hint" style="margin-top:10px;">再タップで閉じます</div></div></div>';
-        lcd.innerHTML = h;
       }
       document.addEventListener("click", function (e) {
+        var cBtn = e.target.closest("[data-confirm-start]");
+        if (cBtn) {
+          var ans = cBtn.dataset.confirmStart;
+          st.popup = null;
+          if (ans === "yes") {
+            st.s = "start";
+            st.field = "startKm";
+            st.romaOpen = false;
+          }
+          return render();
+        }
         if (e.target.closest("[data-close]")) {
           var p = st.popup; st.popup = null;
           if (p && p.next) { st.s = p.next; st.romaOpen = false; if (p.nextField) st.field = p.nextField; }
@@ -183,6 +218,17 @@
         if (e.target.closest("[data-safe]")) { st.s = "run"; return render(); }
         var t = e.target.closest("button, .row, input[data-f]");
         if (!t) return;
+        if (t.dataset.goEnd) {
+          var drv = curDriver();
+          if (!drv.startKm) {
+            st.popup = { text: "開始キロの登録がありません。<br>開始キロの登録をしますか？", confirmStartKm: true };
+            return render();
+          }
+          st.s = "end";
+          st.field = "endKm";
+          st.romaOpen = false;
+          return render();
+        }
         if (t.dataset.ime === "shift") { st.imeShift = !st.imeShift; return render(); }
         if (t.dataset.ime === "num") { st.imeNum = !st.imeNum; return render(); }
         if (t.matches("input[data-f]")) { st.field = t.dataset.f; st.romaOpen = (st.field === "duty"); return render(); }
@@ -191,8 +237,10 @@
           var drv = curDriver();
           if (!drv.endKm) { st.popup = { text: "地点・時間を登録しました。<br>終了キロの入力がありません。", next: "end", nextField: "endKm" }; return render(); }
           if (st.driverIdx >= MAX_DRIVERS - 1) { st.popup = { text: "交替は最大3人までです。", next: null }; return render(); }
+          var prevEmp = drv.emp || "";
           st.driverIdx += 1;
-          st.popup = { text: "地点・時間を登録しました。<br>運転士" + (st.driverIdx + 1) + "の開始情報を入力してください。", next: "start", nextField: "emp" };
+          st.drivers[st.driverIdx] = { emp: prevEmp, duty: "", startKm: "", endKm: "" };
+          st.popup = { text: "地点・時間を登録しました。<br>運転士" + (st.driverIdx + 1) + "の開始情報を入力してください。", next: "start", nextField: "duty" };
           return render();
         }
         if (t.dataset.go) { st.s = t.dataset.go; st.romaOpen = false; if (st.s==="start") st.field="startKm"; if (st.s==="route") st.field="routeCode"; if (st.s==="adblue") st.field="adblueL"; if (st.s==="end") st.field="endKm"; return render(); }
