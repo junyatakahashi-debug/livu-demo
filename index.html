@@ -8,7 +8,7 @@
     * { box-sizing: border-box; font-family: "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif; }
     body { margin: 0; background: #111827; color: #f8fafc; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 12px; }
     .bezel { width: 100%; max-width: 400px; background: #0b0f17; border: 3px solid #475569; border-radius: 24px; padding: 10px; }
-    .lcd { background: #0f2942; border: 1px solid #3b6998; border-radius: 14px; min-height: 620px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
+    .lcd { background: #0f2942; border: 1px solid #3b6998; border-radius: 14px; min-height: 640px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
     .top { display: flex; justify-content: space-between; padding: 8px 12px; background: #091b2e; font-size: 13px; }
     .tabs { display: grid; grid-template-columns: 1fr 1fr; background: #163a5c; }
     .tabs button { padding: 10px 6px; background: transparent; color: #e2e8f0; border: none; border-bottom: 3px solid transparent; cursor: pointer; font-weight: bold; font-size: 14px; }
@@ -18,14 +18,15 @@
     .row { display: flex; justify-content: space-between; padding: 14px 12px; border-bottom: 1px solid #1e4366; cursor: pointer; font-size: 19px; font-weight: bold; }
     .row.done { background: #1a4b73; }
     .grid2 { flex: 1; padding: 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-    .tile { background: #183d61; color: #fff; border: 1px solid #4b79a6; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; min-height: 54px; }
-    .tile.green { background: #15803d; font-size: 17px; }
-    .tile.red { background: #dc2626; font-size: 17px; }
+    .tile { background: #183d61; color: #fff; border: 1px solid #4b79a6; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; min-height: 52px; }
+    .tile.green { background: #15803d; font-size: 16px; }
+    .tile.red { background: #dc2626; font-size: 16px; }
     .tile.empty { background: #0c2033; border-color: #1c3a57; cursor: default; }
     .form { flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .f-row { display: grid; grid-template-columns: 96px 1fr 32px; gap: 6px; align-items: center; font-size: 14px; }
     .f-row input { width: 100%; padding: 8px; background: #091826; color: #fff; border: 1px solid #60a5fa; border-radius: 5px; font-size: 16px; font-weight: bold; text-align: right; }
     .f-row input.left { text-align: left; }
+    .f-row input.active-field { outline: 2px solid #93c5fd; background: #0d2740; }
     .act { padding: 10px; border: none; border-radius: 6px; color: #fff; font-weight: bold; font-size: 15px; cursor: pointer; }
     .blue { background: #2563eb; }
     .orange { background: #ea580c; }
@@ -64,11 +65,28 @@
 <body>
   <div class="bezel"><div id="lcd" class="lcd"></div></div>
   <script>
+    const MAX_DRIVERS = 3;
     const st = {
-      s: "run", emp: "20485", duty: "", routeCode: "", startKm: "", endKm: "",
-      adblueL: "", adblueMin: "3", field: "startKm", romaOpen: false,
-      imeShift: true, imeNum: false, done: {}, popup: null
+      s: "run",
+      driverIdx: 0,
+      drivers: [
+        { emp: "20485", duty: "", startKm: "", endKm: "" },
+        { emp: "", duty: "", startKm: "", endKm: "" },
+        { emp: "", duty: "", startKm: "", endKm: "" }
+      ],
+      routeCode: "",
+      adblueL: "",
+      adblueMin: "3",
+      field: "startKm",
+      romaOpen: false,
+      imeShift: true,
+      imeNum: false,
+      done: {},
+      popup: null // { text, next, nextField }
     };
+
+    const curDriver = () => st.drivers[st.driverIdx] || st.drivers[0];
+
     const fmt = (v) => {
       if (!v || v === "-") return v;
       const n = Number(String(v).replace(/,/g, ""));
@@ -106,144 +124,4 @@
         '</div>' +
         '<div class="ime-row r-fn">' +
           `<button type="button" class="fn" data-ime="num">${st.imeNum ? "123+" : "ABC"}</button>` +
-          `<button type="button" class="fn" data-r="-" data-rm="${mode}">-</button>` +
-          `<button type="button" class="fn" data-r="CLR" data-rm="${mode}">クリア</button>` +
-          `<button type="button" class="fn" data-go="mode">戻る</button>` +
-          doneBtn +
-        '</div>' +
-      '</div>';
-    }
-    function render() {
-      const lcd = document.getElementById("lcd");
-      let h = "";
-      if (st.s === "run") {
-        const rows = [["0621","14:15"],["0622","14:45"],["0623","15:30"],["0624","16:00"],["0625","16:45"],["0626","17:15"]];
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>14:10</strong></div>' +
-            '<div class="tabs"><button type="button" data-go="menu">メニュー</button><button type="button" class="active">運行案内</button></div>' +
-            '<div class="sub">ダイヤ：土曜 0002 | 系統：' + st.routeCode + '</div>' +
-            '<div class="tabs" style="background:#3b6998;border-bottom:2px solid #eab308;"><button type="button">リストから</button><button type="button">番号入力</button></div>' +
-            '<div class="list">' + rows.map(([c,t]) => `<div class="row ${st.done[c]?"done":""}" data-stop="${c}"><span>${st.done[c]?"[済] ":""}${c}</span><span>${t}</span></div>`).join("") + '</div>';
-      } else if (st.s === "menu") {
-        const items = [["ダイヤ設定","a"],["系統予約","a"],["個別系統設定","a"],["日報モード","mode"],["","e"],["オプション","a"],["整理券発行器","a"],["メンテナンス","a"]];
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>09:00:15</strong></div>' +
-            '<div class="tabs"><button type="button" class="active">メニュー</button><button type="button" data-go="run">運行案内</button></div>' +
-            '<div class="grid2">' + items.map(([l,k]) => k==="e" ? '<div class="tile empty"></div>' : k==="mode" ? `<button type="button" class="tile" data-go="mode">${l}</button>` : `<button type="button" class="tile">${l}</button>`).join("") + '</div>' +
-            '<div class="sub" style="text-align:center;">今日も1日安全運転でがんばりましょう</div>';
-      } else if (st.s === "mode") {
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:10</strong></div>' +
-            '<div class="tabs"><button type="button" class="active">日報モード</button><button type="button" data-go="adblue">事由登録</button></div>' +
-            '<div class="sub">仕業: ' + (st.duty || "未入力") + ' | 車番: 1042 | 社員: ' + st.emp + '</div>' +
-            '<div class="grid2">' +
-            '<button type="button" class="tile green" data-go="start">開始設定</button><button type="button" class="tile" data-reg="1">休憩</button>' +
-            '<button type="button" class="tile" data-reg="1">仮眠</button><button type="button" class="tile" data-change="1">交替</button>' +
-            '<button type="button" class="tile" data-go="route">臨時・交代</button><button type="button" class="tile" data-go="adblue">AdBlue補充</button>' +
-            '<button type="button" class="tile" data-reg="1">ヒヤリハット</button><button type="button" class="tile" data-reg="1">遺失物</button>' +
-            '<button type="button" class="tile" data-reg="1">苦情・トラブル</button><button type="button" class="tile" data-reg="1">遅延</button>' +
-            '<button type="button" class="tile" data-go="menu">メニューに戻る</button><button type="button" class="tile red" data-go="end">終了</button>' +
-            '</div>';
-      } else if (st.s === "start") {
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:30</strong></div>' +
-            '<div class="tabs"><button type="button" data-go="mode">日報開始</button><button type="button" class="active">入力</button></div>' +
-            '<div class="form"><div style="text-align:center;font-weight:bold;">運行開始 入力</div>' +
-            `<div class="f-row"><span>社員番号</span><input class="left" data-f="emp" value="${st.emp}"><span></span></div>` +
-            `<div class="f-row"><span>仕業番号</span><input class="left" data-f="duty" placeholder="タップで英数入力" value="${st.duty}"><span></span></div>` +
-            `<div class="f-row"><span>開始キロ</span><input data-f="startKm" placeholder="未入力" value="${fmt(st.startKm)}"><span>km</span></div>` +
-            '<button type="button" class="act blue" data-ok="start">開始</button>' + (st.romaOpen ? roma("duty") : keys("start")) + '</div>';
-      } else if (st.s === "route") {
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>09:05:00</strong></div>' +
-            '<div class="tabs"><button type="button" data-go="mode">日報モード</button><button type="button" class="active">系統コード</button></div>' +
-            '<div class="form"><div style="text-align:center;font-weight:bold;">臨時・交代 系統コード入力</div>' +
-            `<div class="f-row"><span>系統コード</span><input class="left" data-f="routeCode" maxlength="10" placeholder="10桁英数" value="${st.routeCode}"><span></span></div>` +
-            '<div class="hint">※ 10桁英数を入力して確定</div>' +
-            '<button type="button" class="act blue" data-ok="route">確定</button>' + roma("route") + '</div>';
-      } else if (st.s === "safe") {
-        h = '<div class="safe" data-safe="1"><div style="font-size:24px;font-weight:bold;">安全運転でお願いします</div><div class="hint">再タップで運行中画面へ</div></div>';
-      } else if (st.s === "adblue") {
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>14:35:10</strong></div>' +
-            '<div class="tabs"><button type="button" data-go="mode">日報補足</button><button type="button" class="active">AdBlue入力</button></div>' +
-            '<div class="form"><div style="text-align:center;font-weight:bold;">AdBlue補充 入力</div>' +
-            `<div class="f-row"><span>補充量</span><input data-f="adblueL" placeholder="未入力" value="${st.adblueL}"><span>L</span></div>` +
-            `<div class="f-row"><span>所要時間</span><input data-f="adblueMin" maxlength="2" value="${st.adblueMin}"><span>分</span></div>` +
-            '<button type="button" class="act blue" data-ok="adblue">登録（日報モードへ戻る）</button>' + keys("adblue") + '</div>';
-      } else {
-        const dist = (st.startKm !== "" && st.endKm !== "") ? Math.max(0, Number(st.endKm) - Number(st.startKm)) : "";
-        h = '<div class="top"><span>22.07/16 (土)</span><strong>17:45:20</strong></div>' +
-            '<div class="tabs"><button type="button" data-go="mode">日報終了</button><button type="button" class="active">終了キロ入力</button></div>' +
-            '<div class="form"><div style="text-align:center;font-weight:bold;">運行終了 入力</div>' +
-            `<div class="f-row"><span>開始キロ</span><input readonly value="${fmt(st.startKm)}"><span>km</span></div>` +
-            `<div class="f-row"><span>終了キロ</span><input data-f="endKm" placeholder="未入力" value="${fmt(st.endKm)}"><span>km</span></div>` +
-            `<div class="f-row"><span>本日走行</span><input readonly value="${dist === "" ? "" : dist.toLocaleString()}"><span>km</span></div>` +
-            '<button type="button" class="act orange" data-ok="end">終了確定（運行終了処理）</button>' + keys("end") + '</div>';
-      }
-      if (st.popup) {
-        h += `<div class="popup" data-close="1"><div class="popup-box">${st.popup.text}<div class="hint" style="margin-top:10px;">再タップで閉じます</div></div></div>`;
-      }
-      lcd.innerHTML = h;
-    }
-
-    document.addEventListener("click", e => {
-      if (e.target.closest("[data-close]")) {
-        const next = st.popup && st.popup.next;
-        st.popup = null;
-        if (next) { st.s = next; if (next === "start") st.field = "startKm"; }
-        return render();
-      }
-      if (e.target.closest("[data-safe]")) { st.s = "run"; return render(); }
-      const t = e.target.closest("button, .row, input[data-f]");
-      if (!t) return;
-      if (t.dataset.ime === "shift") { st.imeShift = !st.imeShift; return render(); }
-      if (t.dataset.ime === "num") { st.imeNum = !st.imeNum; return render(); }
-      if (t.matches("input[data-f]")) { st.field = t.dataset.f; st.romaOpen = (st.field === "duty"); return render(); }
-      if (t.dataset.reg) { st.popup = { text: "地点・時間を登録しました", next: null }; return render(); }
-      if (t.dataset.change) { st.popup = { text: "地点・時間を登録しました", next: "start" }; return render(); }
-      if (t.dataset.go) { st.s = t.dataset.go; st.romaOpen = false; if (st.s==="start") st.field="startKm"; if (st.s==="route") st.field="routeCode"; if (st.s==="adblue") st.field="adblueL"; if (st.s==="end") st.field="endKm"; return render(); }
-      if (t.dataset.stop) { st.done[t.dataset.stop] = !st.done[t.dataset.stop]; return render(); }
-      if (t.dataset.r) {
-        const r = t.dataset.r, target = (t.dataset.rm === "route") ? "routeCode" : "duty", max = target === "routeCode" ? 10 : 12;
-        if (r === "DONE") st.romaOpen = false;
-        else if (r === "CLR") st[target] = "";
-        else if (r === "DEL") st[target] = st[target].slice(0, -1);
-        else st[target] = (st[target] + r).slice(0, max);
-        return render();
-      }
-      if (t.dataset.k) {
-        const k = t.dataset.k, f = st.field;
-        if (f === "duty" || f === "routeCode") {
-          const max = f === "routeCode" ? 10 : 12;
-          if (k === "CLR") st[f] = ""; else if (k === "DEL") st[f] = st[f].slice(0, -1);
-          else if (k !== "+/-" && k !== ".") st[f] = (st[f] + k).slice(0, max);
-          return render();
-        }
-        let v = String(st[f] || "").replace(/,/g, "");
-        if (f === "adblueMin") {
-          if (k === "CLR") v = ""; else if (k === "DEL") v = v.slice(0, -1);
-          else if (k !== "+/-" && k !== ".") v = clampMin(v + k);
-          st.adblueMin = v; return render();
-        }
-        if (k === "CLR") v = ""; else if (k === "DEL") v = v.slice(0, -1);
-        else if (k === "+/-") v = v.startsWith("-") ? v.slice(1) : "-" + v;
-        else v = (v + k).slice(0, 10);
-        st[f] = v; return render();
-      }
-      if (t.dataset.ok === "start") {
-        st.romaOpen = false;
-        st.popup = { text: "開始キロが設定されました。<br>本日もご安全に願います。", next: "run" };
-        return render();
-      }
-      if (t.dataset.ok === "route") { st.s = "safe"; return render(); }
-      if (t.dataset.ok === "adblue") { st.adblueMin = clampMin(st.adblueMin || "3") || "3"; st.s = "mode"; return render(); }
-      if (t.dataset.ok === "end") { st.s = "mode"; return render(); }
-    });
-    document.addEventListener("input", e => {
-      const el = e.target;
-      if (!el.dataset || !el.dataset.f) return;
-      const f = el.dataset.f;
-      if (f === "adblueMin") { st.adblueMin = clampMin(el.value); el.value = st.adblueMin; }
-      else if (f === "duty") { st.duty = el.value.replace(/[^A-Za-z0-9-]/g, "").slice(0, 12); el.value = st.duty; }
-      else if (f === "routeCode") { st.routeCode = el.value.replace(/[^A-Za-z0-9]/g, "").slice(0, 10); el.value = st.routeCode; }
-      else st[f] = el.value.replace(/,/g, "");
-    });
-    render();
-  </script>
-</body>
-</html>
+          `<button type="button" class="fn" data-r="-" data-rm="${mode}">-</button
