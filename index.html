@@ -2,36 +2,11 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LIVU デモ</title>
   <style>
-    * {
-      box-sizing: border-box;
-      font-family: "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif;
-      touch-action: manipulation;
-      -webkit-tap-highlight-color: transparent;
-    }
-    html, body {
-      margin: 0;
-      background: #111827;
-      color: #f8fafc;
-      min-height: 100vh;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 12px;
-      -webkit-text-size-adjust: 100%;
-    }
-    button, .row, .tile, .popup, .safe {
-      user-select: none;
-      -webkit-user-select: none;
-      -webkit-touch-callout: none;
-    }
-    input {
-      user-select: text;
-      -webkit-user-select: text;
-      font-size: 16px;
-    }
+    * { box-sizing: border-box; font-family: "Meiryo", "Hiragino Kaku Gothic ProN", sans-serif; }
+    body { margin: 0; background: #111827; color: #f8fafc; min-height: 100vh; display: flex; justify-content: center; align-items: center; padding: 12px; }
     .bezel { width: 100%; max-width: 400px; background: #0b0f17; border: 3px solid #475569; border-radius: 24px; padding: 10px; }
     .lcd { background: #0f2942; border: 1px solid #3b6998; border-radius: 14px; min-height: 640px; display: flex; flex-direction: column; overflow: hidden; position: relative; }
     .top { display: flex; justify-content: space-between; padding: 8px 12px; background: #091b2e; font-size: 13px; }
@@ -46,7 +21,6 @@
     .tile { background: #183d61; color: #fff; border: 1px solid #4b79a6; border-radius: 6px; font-size: 14px; font-weight: bold; cursor: pointer; min-height: 52px; }
     .tile.green { background: #15803d; font-size: 16px; }
     .tile.red { background: #dc2626; font-size: 16px; }
-    .tile.active-state { background: #b45309; border-color: #fcd34d; }
     .tile.empty { background: #0c2033; border-color: #1c3a57; cursor: default; }
     .form { flex: 1; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
     .f-row { display: grid; grid-template-columns: 96px 1fr 32px; gap: 6px; align-items: center; font-size: 14px; }
@@ -98,7 +72,6 @@
         ],
         routeCode: "", adblueL: "", adblueMin: "3",
         field: "startKm", romaOpen: false, imeShift: true, imeNum: false,
-        breakActive: false, napActive: false,
         done: {}, popup: null
       };
       function curDriver() { return st.drivers[st.driverIdx] || st.drivers[0]; }
@@ -165,26 +138,16 @@
                 '<div class="grid2">' + items.map(function (it) { return it[1]==="e" ? '<div class="tile empty"></div>' : it[1]==="mode" ? '<button type="button" class="tile" data-go="mode">' + it[0] + '</button>' : '<button type="button" class="tile">' + it[0] + '</button>'; }).join("") + '</div>' +
                 '<div class="sub" style="text-align:center;">今日も1日安全運転でがんばりましょう</div>';
           } else if (st.s === "mode") {
-            var stateParts = [];
-            if (st.breakActive) stateParts.push("休憩中");
-            if (st.napActive) stateParts.push("仮眠中");
-            var stateText = stateParts.length ? " | " + stateParts.join("・") : "";
             h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:10</strong></div>' +
                 '<div class="tabs"><button type="button" class="active">日報モード</button><button type="button" data-go="adblue">事由登録</button></div>' +
-                '<div class="sub">運転士' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + ' | 仕業: ' + esc(drv.duty || "未入力") + ' | 社員: ' + esc(drv.emp || "未入力") + esc(stateText) + '</div>' +
+                '<div class="sub">運転士' + (st.driverIdx + 1) + '/' + MAX_DRIVERS + ' | 仕業: ' + esc(drv.duty || "未入力") + ' | 社員: ' + esc(drv.emp || "未入力") + '</div>' +
                 '<div class="grid2">' +
-                '<button type="button" class="tile green" data-go="start">開始設定</button>' +
-                '<button type="button" class="tile ' + (st.breakActive ? "active-state" : "") + '" data-toggle="break">' + (st.breakActive ? "休憩終了" : "休憩開始") + '</button>' +
-                '<button type="button" class="tile" data-change="1">交替</button>' +
-                '<button type="button" class="tile" data-go="route">臨時・代車</button>' +
-                '<button type="button" class="tile" data-reg="1">遅延</button>' +
-                '<button type="button" class="tile" data-reg="1">ヒヤリハット</button>' +
-                '<button type="button" class="tile" data-reg="1">遺失物</button>' +
-                '<button type="button" class="tile" data-reg="1">苦情・トラブル</button>' +
-                '<button type="button" class="tile" data-go="adblue">AdBlue補充</button>' +
-                '<button type="button" class="tile ' + (st.napActive ? "active-state" : "") + '" data-toggle="nap">' + (st.napActive ? "仮眠終了" : "仮眠開始") + '</button>' +
-                '<button type="button" class="tile" data-go="menu">メニューに戻る</button>' +
-                '<button type="button" class="tile red" data-go-end="1">終了</button></div>';
+                '<button type="button" class="tile green" data-go="start">開始設定</button><button type="button" class="tile" data-reg="1">休憩</button>' +
+                '<button type="button" class="tile" data-change="1">交替</button><button type="button" class="tile" data-go="route">臨時・代車</button>' +
+                '<button type="button" class="tile" data-reg="1">遅延</button><button type="button" class="tile" data-reg="1">ヒヤリハット</button>' +
+                '<button type="button" class="tile" data-reg="1">遺失物</button><button type="button" class="tile" data-reg="1">苦情・トラブル</button>' +
+                '<button type="button" class="tile" data-go="adblue">AdBlue補充</button><button type="button" class="tile" data-reg="1">仮眠</button>' +
+                '<button type="button" class="tile" data-go="menu">メニューに戻る</button><button type="button" class="tile red" data-go-end="1">終了</button></div>';
           } else if (st.s === "start") {
             h = '<div class="top"><span>22.07/16 (土)</span><strong>09:02:30</strong></div>' +
                 '<div class="tabs"><button type="button" data-go="mode">日報開始</button><button type="button" class="active">入力</button></div>' +
@@ -235,7 +198,6 @@
           lcd.innerHTML = '<div style="padding:16px;color:#fca5a5;font-size:13px;">描画エラー: ' + esc(err && err.message ? err.message : String(err)) + '</div>';
         }
       }
-      document.addEventListener("dblclick", function (e) { e.preventDefault(); }, { passive: false });
       document.addEventListener("click", function (e) {
         var cBtn = e.target.closest("[data-confirm-start]");
         if (cBtn) {
@@ -256,16 +218,6 @@
         if (e.target.closest("[data-safe]")) { st.s = "run"; return render(); }
         var t = e.target.closest("button, .row, input[data-f]");
         if (!t) return;
-        if (t.dataset.toggle === "break") {
-          st.breakActive = !st.breakActive;
-          st.popup = { text: (st.breakActive ? "休憩開始" : "休憩終了") + "<br>地点・時間を登録しました", next: null };
-          return render();
-        }
-        if (t.dataset.toggle === "nap") {
-          st.napActive = !st.napActive;
-          st.popup = { text: (st.napActive ? "仮眠開始" : "仮眠終了") + "<br>地点・時間を登録しました", next: null };
-          return render();
-        }
         if (t.dataset.goEnd) {
           var drv = curDriver();
           if (!drv.startKm) {
